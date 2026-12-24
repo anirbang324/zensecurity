@@ -14,7 +14,12 @@ const ANON_USER_SAMPLES_KEY = 'pt_anon_user_samples';
 // -- State --
 let currentUser  = null;
 let sessionToken = null;
-let selectedDate = new Date().toISOString().split('T')[0];
+// Today's date as YYYY-MM-DD in the user's own timezone (toISOString would give the UTC date)
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+let selectedDate = localToday();
 
 // ─── Toast Notification System ─────────────────────────────────────────────
 function showToast(msg, type = 'success', duration = 3000) {
@@ -1166,7 +1171,7 @@ function renderTracker(root) {
         <input type="date" id="tracker-date" value="${selectedDate}" />
       </div>
       <p class="text-gray mb-8">
-        Mark your protocols for <span id="display-date" style="font-weight:bold">${selectedDate === new Date().toISOString().split('T')[0] ? 'today' : selectedDate}</span>.
+        Mark your protocols for <span id="display-date" style="font-weight:bold">${selectedDate === localToday() ? 'today' : selectedDate}</span>.
         <span style="color:var(--accent-color);font-size:0.85rem;margin-left:0.5rem;font-weight:bold;">✓ Auto-saves instantly</span>
       </p>
       <div class="grid-3" id="tracker-grid">Loading…</div>
@@ -1179,7 +1184,7 @@ function renderTracker(root) {
   document.getElementById('tracker-date').addEventListener('change', e => {
     if (!e.target.value) return;
     selectedDate = e.target.value;
-    const isToday = selectedDate === new Date().toISOString().split('T')[0];
+    const isToday = selectedDate === localToday();
     document.getElementById('display-date').innerText = isToday ? 'today' : selectedDate;
     loadTrackerData();
   });
@@ -1585,6 +1590,8 @@ window.updateActivity = async function(phase, actId, status) {
     const total     = tile.querySelectorAll('.activity-card').length;
     rate = total > 0 ? Math.round((completed / total) * 100) : 0;
     if (bar) bar.style.width = `${rate}%`;
+    const pct = document.getElementById(`pct-${phase}`);
+    if (pct) pct.textContent = `${rate}%`;
   }
   if (rate === 100 && oldRate < 100) { triggerConfetti(); showToast('🎉 Phase complete! Great work!', 'success'); }
 
@@ -1594,7 +1601,8 @@ window.updateActivity = async function(phase, actId, status) {
     if (fetchErr) throw fetchErr;
     let existing    = (docs || []).find(d => d.phase === phase);
     let activities  = existing ? { ...existing.activities } : {};
-    activities[actId] = { status };
+    // Keep the activity's logged details (wake time, checklist, …) — only the status changes
+    activities[actId] = { ...activities[actId], status };
     const tileEl = document.querySelector(`.${phase}-tile`);
     const domTotal = tileEl ? tileEl.querySelectorAll('.activity-card').length : DEFAULT_ACTIVITIES[phase].length;
     const completionRate = calculateRate(activities, domTotal);
